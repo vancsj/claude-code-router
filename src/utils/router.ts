@@ -114,25 +114,27 @@ const getUseModel = async (
       return model[1];
     }
   }
-  // If the model is claude-3-5-haiku, use the background model
+  // Use the background model for any Claude Haiku variant
   if (
-    req.body.model?.startsWith("claude-3-5-haiku") &&
+    req.body.model?.includes("claude") &&
+    req.body.model?.includes("haiku") &&
     config.Router.background
   ) {
     req.log.info(`Using background model for ${req.body.model}`);
     return config.Router.background;
   }
+  // The priority of websearch must be higher than thinking.
+  if (
+      Array.isArray(req.body.tools) &&
+      req.body.tools.some((tool: any) => tool.type?.startsWith("web_search")) &&
+      config.Router.webSearch
+  ) {
+      return config.Router.webSearch;
+  }
   // if exits thinking, use the think model
   if (req.body.thinking && config.Router.think) {
     req.log.info(`Using think model for ${req.body.thinking}`);
     return config.Router.think;
-  }
-  if (
-    Array.isArray(req.body.tools) &&
-    req.body.tools.some((tool: any) => tool.type?.startsWith("web_search")) &&
-    config.Router.webSearch
-  ) {
-    return config.Router.webSearch;
   }
   return config.Router!.default;
 };
