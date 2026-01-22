@@ -11,6 +11,7 @@ import { sessionUsageCache } from "@musistudio/llms";
 import { SSEParserTransform } from "./utils/SSEParser.transform";
 import { SSESerializerTransform } from "./utils/SSESerializer.transform";
 import { rewriteStream } from "./utils/rewriteStream";
+import { updateSessionTokens } from "./utils/token-tracker";
 import JSON5 from "json5";
 import { IAgent, ITool } from "./agents/type";
 import agentsManager from "./agents";
@@ -308,6 +309,14 @@ async function getServer(options: RunOptions = {}) {
                 return undefined;
               }
 
+              // Extract usage data from message_delta events for logging (agent path)
+              if (data.event === 'message_delta' && data.data?.usage) {
+                // Only log for debugging, don't write to token tracking file
+                console.log('[AGENT USAGE]', data.data.usage);
+                // Cache the usage data for this session
+                sessionUsageCache.put(req.sessionId, data.data.usage);
+              }
+
               if (data.event === 'message_delta' && toolMessages.length) {
                 req.body.messages.push({
                   role: 'assistant',
@@ -389,8 +398,16 @@ async function getServer(options: RunOptions = {}) {
               const str = dataStr.slice(27);
               try {
                 const message = JSON.parse(str);
+
+                // Track tokens in file (only if tokens are non-zero)
+                if (req.sessionId && message.usage) {
+                  updateSessionTokens(req.sessionId, message.usage);
+                }
+
                 sessionUsageCache.put(req.sessionId, message.usage);
-              } catch {}
+              } catch (e) {
+                // Ignore parsing errors
+              }
             }
           } catch (readError: any) {
             if (readError.name === 'AbortError' || readError.code === 'ERR_STREAM_PREMATURE_CLOSE') {
